@@ -1,0 +1,54 @@
+version: "3.9"
+
+networks:
+  rag-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+  faiss-index:
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    hostname: redis
+    networks: [rag-net]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 5
+
+  rag-api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    hostname: rag-api
+    networks: [rag-net]
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_HOST: redis
+      FAISS_INDEX_PATH: /app/data/faiss_index
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL: gpt-4o-mini
+      EMBEDDING_MODEL: text-embedding-3-small
+      USE_LOCAL_LLM: "false"
+      LLM_TEMPERATURE: "0.1"
+      RETRIEVAL_TOP_K: "6"
+    volumes:
+      - faiss-index:/app/data/faiss_index
+      - ../data/sample_docs:/app/data/sample_docs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

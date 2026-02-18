@@ -1,0 +1,89 @@
+Data Engineering Primer: Modern Architectures and Patterns
+==========================================================
+
+1. MEDALLION ARCHITECTURE
+--------------------------
+The Medallion Architecture (also called Bronze-Silver-Gold) is a data design pattern
+used to logically organize data in a lakehouse. Data flows through three layers:
+
+- Bronze (Raw): Exact copy of ingested source data, immutable, schema-on-read.
+  All historical data is retained. Acts as the system of record.
+
+- Silver (Cleaned): Data is validated, deduplicated, and conformed to a standard schema.
+  Business rules and data quality checks are applied here. Joins across domains happen
+  at this layer.
+
+- Gold (Curated): Business-level aggregations and domain-specific views. Optimized for
+  analytics and BI consumption. Includes fact tables, dimension tables, and KPI models.
+
+Delta Lake, Apache Iceberg, and Apache Hudi all support this pattern natively with
+ACID transactions, schema evolution, and time-travel queries.
+
+
+2. LAMBDA vs KAPPA ARCHITECTURE
+---------------------------------
+Lambda Architecture uses separate batch and speed layers to serve both historical
+and real-time data. Complexity comes from maintaining two separate codebases.
+
+Kappa Architecture simplifies this by using a single streaming layer for both
+real-time and reprocessing. Kafka is replayed to regenerate historical state.
+Spark Structured Streaming and Apache Flink are the primary engines used here.
+
+Most modern architectures favor Kappa because streaming technology has matured
+enough to handle batch-scale workloads.
+
+
+3. CHANGE DATA CAPTURE (CDC)
+------------------------------
+CDC captures row-level changes (INSERT, UPDATE, DELETE) from transactional databases
+and propagates them to downstream systems in near-real-time.
+
+Debezium is the most popular open-source CDC tool. It reads the database transaction
+log (WAL for PostgreSQL, binlog for MySQL) and publishes change events to Kafka.
+
+Common CDC patterns:
+- Outbox Pattern: Write events to an outbox table in the same transaction, then
+  relay to Kafka via CDC.
+- Event Sourcing: Store the log of events as the source of truth rather than current state.
+
+
+4. DATA CONTRACTS
+------------------
+A data contract is a formal agreement between data producers and consumers that
+defines the schema, semantics, SLA, and quality expectations of a dataset.
+
+Key components:
+- Schema definition (field names, types, nullability)
+- Semantic meaning (what does "revenue" mean exactly?)
+- SLA (freshness, availability, latency)
+- Quality rules (no nulls in PK, values in expected range)
+- Versioning and backward compatibility rules
+
+Tools: Soda Core, Great Expectations, dbt tests, OpenAPI specs.
+
+
+5. FEATURE STORES
+------------------
+A Feature Store is a centralized repository for storing, sharing, and serving ML features.
+It bridges the gap between data engineering and data science by providing:
+
+- Offline store: Historical feature values for training (Parquet, Delta Lake)
+- Online store: Low-latency feature serving for inference (Redis, DynamoDB)
+- Feature registry: Metadata, lineage, and discoverability
+
+Popular feature stores: Feast (open source), Tecton, Databricks Feature Store,
+AWS SageMaker Feature Store, Vertex AI Feature Store.
+
+
+6. STREAMING CONCEPTS
+----------------------
+Watermarks: In event-time processing, a watermark is a threshold that tells the
+streaming engine how late data can arrive before the window is closed and results
+are emitted. Example: "emit results 30 seconds after the event time window ends."
+
+Exactly-once semantics: Guarantees that each record is processed exactly once,
+even in the presence of failures. Requires idempotent producers + transactional
+consumers + atomic state updates.
+
+Backpressure: A mechanism where consumers signal to producers to slow down when
+they cannot keep up with the throughput. Essential for system stability.
